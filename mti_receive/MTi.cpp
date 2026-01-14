@@ -29,7 +29,20 @@ void MTi::hardwareReset() {
     delay(1);
     digitalWrite(resetPin, LOW);
     state = STATE_WAIT_WAKEUP;
-    Serial.println(F("Reset device"));
+    Serial.println(F("Hardware Reset"));
+}
+
+void MTi::softwareReset() {
+    // Full Xbus message: FA FF 40 00 C1
+    // FA = Preamble
+    // FF = Bus ID (Master device)
+    // 40 = Message ID (Reset)
+    // 00 = Length (0 bytes payload)
+    // C1 = Checksum
+    
+    sendXbusMessage(XMID_Reset);
+    state = STATE_WAIT_WAKEUP;
+    Serial.println(F("Software Reset"));
 }
 
 bool MTi::dataReady() {
@@ -120,6 +133,11 @@ void MTi::handleMessage(const uint8_t* msg) {
                 gotoConfig();
                 state = STATE_WAIT_CONFIG_ACK;
             }
+            break;
+            
+        case XMID_ResetAck:
+            Serial.println(F("Got ResetAck"));
+            // After reset ack, device will send wakeup
             break;
             
         case XMID_GotoConfigAck:

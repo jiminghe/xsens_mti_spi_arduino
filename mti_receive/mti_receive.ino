@@ -10,7 +10,12 @@ MTi mti(CS_PIN, DRDY_PIN, RESET_PIN);
 void setup() {
     mti.begin();
     delay(100);
-    mti.hardwareReset();
+    
+    // Use software reset instead of hardware reset
+    mti.softwareReset();
+    
+    // Alternative: Use hardware reset if needed
+    // mti.hardwareReset();
 }
 
 void loop() {

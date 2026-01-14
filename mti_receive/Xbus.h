@@ -28,6 +28,8 @@
 #define XMID_OutputConfig       0xC1
 #define XMID_ReqFirmwareRevision 0x12
 #define XMID_FirmwareRevision   0x13
+#define XMID_Reset              0x40
+#define XMID_ResetAck           0x41
 
 class Xbus {
 public:

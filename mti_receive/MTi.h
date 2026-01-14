@@ -20,7 +20,8 @@ public:
     MTi(uint8_t csPin, uint8_t drdyPin, uint8_t resetPin);
     
     void begin();
-    void hardwareReset();
+    void hardwareReset();  // Physical reset via GPIO pin
+    void softwareReset();  // Software reset via Xbus message
     
     // State machine
     void update();
