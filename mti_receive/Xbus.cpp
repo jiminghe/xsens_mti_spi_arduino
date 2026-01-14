@@ -153,3 +153,20 @@ bool Xbus::parseMTData2Euler(const uint8_t* msg, float& roll,
     }
     return false;
 }
+
+bool Xbus::parseProductCode(const uint8_t* msg, char* productCode, uint8_t maxLen) {
+    if (getMessageId(msg) != XMID_ProductCode) return false;
+    
+    const uint8_t* payload = getPayload(msg);
+    uint16_t payloadLen = getPayloadLength(msg);
+    
+    // Product code is a null-terminated string in the payload
+    uint8_t copyLen = (payloadLen < maxLen - 1) ? payloadLen : maxLen - 1;
+    
+    for (uint8_t i = 0; i < copyLen; i++) {
+        productCode[i] = payload[i];
+    }
+    productCode[copyLen] = '\0';
+    
+    return true;
+}

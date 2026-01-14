@@ -30,6 +30,10 @@
 #define XMID_FirmwareRevision   0x13
 #define XMID_Reset              0x40
 #define XMID_ResetAck           0x41
+#define XMID_ReqProductCode     0x1C
+#define XMID_ProductCode        0x1D
+#define XMID_SetNoRotation      0x22
+#define XMID_SetNoRotationAck   0x23
 
 class Xbus {
 public:
@@ -55,6 +59,9 @@ public:
     // MTData2 parsing
     static bool parseMTData2Euler(const uint8_t* msg, float& roll, 
                                  float& pitch, float& yaw);
+    
+    // Product code parsing
+    static bool parseProductCode(const uint8_t* msg, char* productCode, uint8_t maxLen);
 
 private:
     static void spiTransfer(uint8_t opcode, uint8_t* data, uint16_t len, 

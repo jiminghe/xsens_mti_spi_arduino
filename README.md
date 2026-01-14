@@ -145,7 +145,9 @@ STATE_IDLE
 STATE_WAIT_WAKEUP
     ↓ Got Wakeup → gotoConfig()
 STATE_WAIT_CONFIG_ACK
-    ↓ Got ConfigAck → requestDeviceId()
+    ↓ Got ConfigAck → requestProductCode()
+STATE_WAIT_PRODUCT_CODE
+    ↓ Got ProductCodeAck →   requestDeviceId()
 STATE_WAIT_DEVICE_ID
     ↓ Got DeviceId → requestFirmwareVersion()
 STATE_WAIT_FIRMWARE
@@ -153,10 +155,13 @@ STATE_WAIT_FIRMWARE
 STATE_WAIT_OUTPUT_CONFIG
     ↓ Got OutputConfig → gotoMeasurement()
 STATE_WAIT_MEASUREMENT_ACK
-    ↓ Got MeasurementAck
+    ↓ Got MeasurementAck → setNoRotation(3) //3 seconds by default.
+STATE_WAIT_SETNOROTATION_ACK
+    ↓ Got SetNoRotationAck 
 STATE_MEASURING
     ↓ Continuous data output
 ```
+
 
 ### Communication Flow
 
@@ -210,6 +215,8 @@ Got ResetAck
 Got Wakeup
 Goto Config
 Got ConfigAck
+Request Product Code
+Product Code: MTi-8-8A7G6         
 Request DeviceID
 DeviceID: 0x888000C
 Request Firmware
@@ -217,10 +224,13 @@ Firmware: 1.20.0
 Configure Output
 Output Configured
 Goto Measurement
+Measurement Mode
+Set No Rotation: 3 seconds
+Got SetNoRotationAck
 Measuring Started
-R:-108.88 P:70.23 Y:-58.65
-R:-108.96 P:70.21 Y:-110.06
-R:-108.97 P:70.22 Y:-110.06
+R:-158.78 P:66.01 Y:-159.92
+R:-157.38 P:65.98 Y:-159.17
+R:-157.40 P:65.98 Y:-159.18
 ...
 ```
 
@@ -253,8 +263,8 @@ To output other data types (e.g., acceleration, angular velocity), modify `MTi::
 
 ## Memory Usage
 
-- **Flash Memory:** 6.1 KB
-- **SRAM:** 322 bytes
+- **Flash Memory:** 6.6 KB
+- **SRAM:** 354 bytes
 - Leaves plenty of room on Arduino UNO (32KB Flash, 2KB SRAM)
 
 ## Technical Details

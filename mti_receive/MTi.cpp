@@ -7,6 +7,7 @@ MTi::MTi(uint8_t cs, uint8_t drdy, uint8_t rst)
     deviceId = 0;
     fwMajor = fwMinor = fwPatch = 0;
     roll = pitch = yaw = 0.0f;
+    productCode[0] = '\0';
 }
 
 void MTi::begin() {
@@ -60,6 +61,11 @@ void MTi::sendXbusMessage(uint8_t mid, uint16_t payloadLen) {
     digitalWrite(csPin, HIGH);
 }
 
+void MTi::requestProductCode() {
+    Serial.println(F("Request Product Code"));
+    sendXbusMessage(XMID_ReqProductCode);
+}
+
 void MTi::requestDeviceId() {
     Serial.println(F("Request DeviceID"));
     sendXbusMessage(XMID_ReqDid);
@@ -87,7 +93,28 @@ void MTi::configureOutput() {
     payload[0] = 0x20; // Euler angles
     payload[1] = 0x30;
     payload[2] = 0x00; 
-    payload[3] = 0x64;// 100 Hz
+    payload[3] = 0x64; // 100 Hz
+    Xbus::insertChecksum(txBuffer);
+    
+    uint8_t spiBuffer[32];
+    uint16_t len = Xbus::createRawSpiMessage(spiBuffer, txBuffer);
+    
+    digitalWrite(csPin, LOW);
+    delayMicroseconds(4);
+    SPI.transfer(spiBuffer, len);
+    delayMicroseconds(4);
+    digitalWrite(csPin, HIGH);
+}
+
+void MTi::setNoRotation(uint16_t durationSeconds) {
+    Serial.print(F("Set No Rotation: "));
+    Serial.print(durationSeconds);
+    Serial.println(F(" seconds"));
+    
+    Xbus::createMessage(txBuffer, XMID_SetNoRotation, 2);
+    uint8_t* payload = (uint8_t*)Xbus::getPayload(txBuffer);
+    payload[0] = (durationSeconds >> 8) & 0xFF; // High byte
+    payload[1] = durationSeconds & 0xFF;         // Low byte
     Xbus::insertChecksum(txBuffer);
     
     uint8_t spiBuffer[32];
@@ -142,6 +169,17 @@ void MTi::handleMessage(const uint8_t* msg) {
         case XMID_GotoConfigAck:
             Serial.println(F("Got ConfigAck"));
             if (state == STATE_WAIT_CONFIG_ACK) {
+                requestProductCode();
+                state = STATE_WAIT_PRODUCT_CODE;
+            }
+            break;
+            
+        case XMID_ProductCode:
+            if (Xbus::parseProductCode(msg, productCode, sizeof(productCode))) {
+                Serial.print(F("Product Code: "));
+                Serial.println(productCode);
+            }
+            if (state == STATE_WAIT_PRODUCT_CODE) {
                 requestDeviceId();
                 state = STATE_WAIT_DEVICE_ID;
             }
@@ -189,8 +227,19 @@ void MTi::handleMessage(const uint8_t* msg) {
             break;
             
         case XMID_GotoMeasurementAck:
-            Serial.println(F("Measuring Started"));
-            state = STATE_MEASURING;
+            Serial.println(F("Measurement Mode"));
+            if (state == STATE_WAIT_MEASUREMENT_ACK) {
+                setNoRotation(3); // 3 seconds by default
+                state = STATE_WAIT_SETNOROTATION_ACK;
+            }
+            break;
+            
+        case XMID_SetNoRotationAck:
+            Serial.println(F("Got SetNoRotationAck"));
+            if (state == STATE_WAIT_SETNOROTATION_ACK) {
+                Serial.println(F("Measuring Started"));
+                state = STATE_MEASURING;
+            }
             break;
             
         case XMID_MtData2:

@@ -8,10 +8,12 @@ enum MTiState {
     STATE_IDLE,
     STATE_WAIT_WAKEUP,
     STATE_WAIT_CONFIG_ACK,
+    STATE_WAIT_PRODUCT_CODE,
     STATE_WAIT_DEVICE_ID,
     STATE_WAIT_FIRMWARE,
     STATE_WAIT_OUTPUT_CONFIG,
     STATE_WAIT_MEASUREMENT_ACK,
+    STATE_WAIT_SETNOROTATION_ACK,
     STATE_MEASURING
 };
 
@@ -28,11 +30,13 @@ public:
     MTiState getState() { return state; }
     
     // Message sending
+    void requestProductCode();
     void requestDeviceId();
     void requestFirmwareVersion();
     void gotoConfig();
     void gotoMeasurement();
     void configureOutput();
+    void setNoRotation(uint16_t durationSeconds);
     
     // Data reading
     bool dataReady();
@@ -48,6 +52,7 @@ private:
     
     uint32_t deviceId;
     uint8_t fwMajor, fwMinor, fwPatch;
+    char productCode[32];
     float roll, pitch, yaw;
     bool newData;
     
