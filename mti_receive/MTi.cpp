@@ -18,31 +18,28 @@ void MTi::begin() {
     digitalWrite(resetPin, LOW);
     
     SPI.begin();
-    SPI.beginTransaction(SPISettings(2000000, MSBFIRST, SPI_MODE3));
+    SPI.beginTransaction(SPISettings(1000000, MSBFIRST, SPI_MODE3));
     
     Serial.begin(115200);
     Serial.println(F("MTi-7 Initialized"));
 }
 
 void MTi::hardwareReset() {
+    Serial.println(F("Hardware Reset"));
+    
     digitalWrite(resetPin, HIGH);
     delay(1);
     digitalWrite(resetPin, LOW);
+    
     state = STATE_WAIT_WAKEUP;
-    Serial.println(F("Hardware Reset"));
+    delay(100); // Wait for device boot
 }
 
 void MTi::softwareReset() {
-    // Full Xbus message: FA FF 40 00 C1
-    // FA = Preamble
-    // FF = Bus ID (Master device)
-    // 40 = Message ID (Reset)
-    // 00 = Length (0 bytes payload)
-    // C1 = Checksum
-    
+    Serial.println(F("Software Reset"));
     sendXbusMessage(XMID_Reset);
     state = STATE_WAIT_WAKEUP;
-    Serial.println(F("Software Reset"));
+    delay(100);
 }
 
 bool MTi::dataReady() {
@@ -64,32 +61,33 @@ void MTi::sendXbusMessage(uint8_t mid, uint16_t payloadLen) {
 }
 
 void MTi::requestDeviceId() {
-    sendXbusMessage(XMID_ReqDid);
     Serial.println(F("Request DeviceID"));
+    sendXbusMessage(XMID_ReqDid);
 }
 
 void MTi::requestFirmwareVersion() {
-    sendXbusMessage(XMID_ReqFirmwareRevision);
     Serial.println(F("Request Firmware"));
+    sendXbusMessage(XMID_ReqFirmwareRevision);
 }
 
 void MTi::gotoConfig() {
-    sendXbusMessage(XMID_GotoConfig);
     Serial.println(F("Goto Config"));
+    sendXbusMessage(XMID_GotoConfig);
 }
 
 void MTi::gotoMeasurement() {
-    sendXbusMessage(XMID_GotoMeasurement);
     Serial.println(F("Goto Measurement"));
+    sendXbusMessage(XMID_GotoMeasurement);
 }
 
 void MTi::configureOutput() {
+    Serial.println(F("Configure Output"));
     Xbus::createMessage(txBuffer, XMID_SetOutputConfig, 4);
     uint8_t* payload = (uint8_t*)Xbus::getPayload(txBuffer);
     payload[0] = 0x20; // Euler angles
     payload[1] = 0x30;
-    payload[2] = 0x00; // 10 Hz
-    payload[3] = 0x0A;
+    payload[2] = 0x00; 
+    payload[3] = 0x64;// 100 Hz
     Xbus::insertChecksum(txBuffer);
     
     uint8_t spiBuffer[32];
@@ -100,8 +98,6 @@ void MTi::configureOutput() {
     SPI.transfer(spiBuffer, len);
     delayMicroseconds(4);
     digitalWrite(csPin, HIGH);
-    
-    Serial.println(F("Configure Output"));
 }
 
 void MTi::readMessages() {
@@ -124,6 +120,10 @@ void MTi::readMessages() {
 }
 
 void MTi::handleMessage(const uint8_t* msg) {
+    if (!Xbus::checkPreamble(msg)) {
+        return;
+    }
+    
     uint8_t mid = Xbus::getMessageId(msg);
     
     switch (mid) {
@@ -137,7 +137,6 @@ void MTi::handleMessage(const uint8_t* msg) {
             
         case XMID_ResetAck:
             Serial.println(F("Got ResetAck"));
-            // After reset ack, device will send wakeup
             break;
             
         case XMID_GotoConfigAck:
