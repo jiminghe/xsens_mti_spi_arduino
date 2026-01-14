@@ -28,7 +28,7 @@ public:
     // State machine
     void update();
     MTiState getState() { return state; }
-    void setState(MTiState newState) { state = newState; }  // Added setter
+    void setState(MTiState newState) { state = newState; }
     
     // Message sending
     void requestProductCode();
@@ -37,6 +37,7 @@ public:
     void gotoConfig();
     void gotoMeasurement();
     void configureOutput();
+    void configureOutputCustom(const uint16_t* dataItems, uint8_t numItems, uint16_t outputRate);
     void setNoRotation(uint16_t durationSeconds);
     
     // Data reading
@@ -48,7 +49,7 @@ private:
     uint8_t csPin, drdyPin, resetPin;
     MTiState state;
     
-    uint8_t txBuffer[32];
+    uint8_t txBuffer[128];  // Increased size for longer config messages
     uint8_t rxBuffer[64];
     
     uint32_t deviceId;

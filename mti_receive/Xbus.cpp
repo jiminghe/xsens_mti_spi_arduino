@@ -182,6 +182,10 @@ bool Xbus::parseMTData2(const uint8_t* msg, SensorData& sensorData) {
     if (getMessageId(msg) != XMID_MtData2) {
         return false;
     }
+
+    #ifdef DEBUG
+        debugPrintMessage(msg);
+    #endif
         
     // Reset sensor data
     sensorData = SensorData();
@@ -383,4 +387,31 @@ bool Xbus::parseProductCode(const uint8_t* msg, char* productCode, uint8_t maxLe
     productCode[copyLen] = '\0';
     
     return true;
+}
+
+
+void Xbus::debugPrintMessage(const uint8_t* msg) {
+    #ifdef DEBUG
+    if (!checkPreamble(msg)) {
+        Serial.println(F("DEBUG: Invalid preamble"));
+        return;
+    }
+    
+    uint16_t totalLen = (msg[3] == XBUS_EXTENDED_LENGTH) ? 
+                        getPayloadLength(msg) + 7 : 
+                        getPayloadLength(msg) + 5;
+    
+    Serial.print(F("DEBUG MSG: "));
+    for (uint16_t i = 0; i < totalLen; i++) {
+        if (msg[i] < 0x10) Serial.print('0');
+        Serial.print(msg[i], HEX);
+        Serial.print(' ');
+    }
+    Serial.println();
+    
+    Serial.print(F("  MID: 0x"));
+    Serial.print(getMessageId(msg), HEX);
+    Serial.print(F(" PayloadLen: "));
+    Serial.println(getPayloadLength(msg));
+    #endif
 }

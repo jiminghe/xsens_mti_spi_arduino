@@ -2,7 +2,7 @@
 #define XBUS_H
 
 #include <Arduino.h>
-
+// #define DEBUG
 // Xbus constants
 #define XBUS_PREAMBLE           0xFA
 #define XBUS_MASTERDEVICE       0xFF
@@ -193,6 +193,9 @@ public:
     
     // Product code parsing
     static bool parseProductCode(const uint8_t* msg, char* productCode, uint8_t maxLen);
+
+    // Debug printing
+    static void debugPrintMessage(const uint8_t* msg);
     
 private:
     static void spiTransfer(uint8_t opcode, uint8_t* data, uint16_t len, 

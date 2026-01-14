@@ -50,7 +50,7 @@ void MTi::sendXbusMessage(uint8_t mid, uint16_t payloadLen) {
     Xbus::createMessage(txBuffer, mid, payloadLen);
     Xbus::insertChecksum(txBuffer);
     
-    uint8_t spiBuffer[32];
+    uint8_t spiBuffer[128];
     uint16_t len = Xbus::createRawSpiMessage(spiBuffer, txBuffer);
     
     digitalWrite(csPin, LOW);
@@ -86,39 +86,63 @@ void MTi::gotoMeasurement() {
 }
 
 void MTi::configureOutput() {
-    Serial.println(F("Configure Output"));
+    Serial.println(F("Configure Output (Full)"));
     
-    // Message: FA FF C0 0C 20 30 00 0A 50 42 00 0A 50 22 00 0A C3
-    // Payload length: 12 bytes (0x0C)
-    // Data items:
-    //   - Euler Angles (0x2030) at 10Hz (0x000A)
-    //   - LatLon FP1632 (0x5042) at 10Hz (0x000A)
-    //   - Altitude FP1632 (0x5022) at 10Hz (0x000A)
+    // Configure comprehensive output at 10Hz
+    // Don't configure over 64 bytes
+    const uint16_t dataItems[] = {
+        // XDI::PACKET_COUNTER,
+        // XDI::SAMPLE_TIME_FINE,
+        // XDI::UTC_TIME,
+        // XDI::TEMPERATURE,
+        XDI::EULER_ANGLES,
+        // XDI::ACCELERATION,
+        // XDI::RATE_OF_TURN,
+        // XDI::MAGNETIC_FIELD,
+        // XDI::STATUS_WORD,
+        // XDI::BAROMETRIC_PRESSURE,
+        XDI::LAT_LON,
+        XDI::ALTITUDE_ELLIPSOID,
+        XDI::VELOCITY_XYZ
+    };
     
-    Xbus::createMessage(txBuffer, XMID_SetOutputConfig, 12);
+    uint8_t numItems = sizeof(dataItems) / sizeof(dataItems[0]);
+    uint16_t outputRate = 10; // 10Hz
+    
+    configureOutputCustom(dataItems, numItems, outputRate);
+}
+
+void MTi::configureOutputCustom(const uint16_t* dataItems, uint8_t numItems, uint16_t outputRate) {
+    Serial.print(F("Configure Output: "));
+    Serial.print(numItems);
+    Serial.print(F(" items @ "));
+    Serial.print(outputRate);
+    Serial.println(F("Hz"));
+    
+    uint16_t payloadLen = numItems * 4; // Each item: 2 bytes XDI + 2 bytes rate
+    
+    if (payloadLen > 100) {
+        Serial.println(F("ERROR: Too many items"));
+        return;
+    }
+    
+    Xbus::createMessage(txBuffer, XMID_SetOutputConfig, payloadLen);
     uint8_t* payload = (uint8_t*)Xbus::getPayload(txBuffer);
     
-    // Euler Angles (0x2030) at 10Hz (0x000A)
-    payload[0] = 0x20;
-    payload[1] = 0x30;
-    payload[2] = 0x00; 
-    payload[3] = 0x0A;
-    
-    // LatLon FP1632 (0x5042) at 10Hz (0x000A)
-    payload[4] = 0x50;
-    payload[5] = 0x42;
-    payload[6] = 0x00;
-    payload[7] = 0x0A;
-    
-    // Altitude FP1632 (0x5022) at 10Hz (0x000A)
-    payload[8] = 0x50;
-    payload[9] = 0x22;
-    payload[10] = 0x00;
-    payload[11] = 0x0A;
+    uint16_t idx = 0;
+    for (uint8_t i = 0; i < numItems; i++) {
+        // XDI (2 bytes, big-endian)
+        payload[idx++] = (dataItems[i] >> 8) & 0xFF;
+        payload[idx++] = dataItems[i] & 0xFF;
+        
+        // Output rate (2 bytes, big-endian)
+        payload[idx++] = (outputRate >> 8) & 0xFF;
+        payload[idx++] = outputRate & 0xFF;
+    }
     
     Xbus::insertChecksum(txBuffer);
     
-    uint8_t spiBuffer[32];
+    uint8_t spiBuffer[128];
     uint16_t len = Xbus::createRawSpiMessage(spiBuffer, txBuffer);
     
     digitalWrite(csPin, LOW);
@@ -280,30 +304,121 @@ void MTi::update() {
 
 void MTi::printData() {
     if (newData && state == STATE_MEASURING) {
-        // Print format: R:-165.61 P:64.23 Y:-166.95 Lat: 31.1234567 Lon: 121.1234567 Alt: 10.1234567
+        // Print comprehensive sensor data
         
-        // Print Euler angles if available
+        // Packet counter
+        if (sensorData.hasPacketCounter) {
+            Serial.print(F("No:"));
+            Serial.print(sensorData.packetCounter);
+        }
+        
+        // Euler angles
         if (sensorData.hasEulerAngles) {
-        Serial.print(F("R:"));
+            Serial.print(F(" R:"));
             Serial.print(sensorData.eulerAngles.roll, 2);
-        Serial.print(F(" P:"));
+            Serial.print(F(" P:"));
             Serial.print(sensorData.eulerAngles.pitch, 2);
-        Serial.print(F(" Y:"));
+            Serial.print(F(" Y:"));
             Serial.print(sensorData.eulerAngles.yaw, 2);
         }
         
-        // Print GPS position if available
-        if (sensorData.hasLatLon) {
-            Serial.print(F(" Lat:"));
-            Serial.print(sensorData.latLon.latitude, 12);
-            Serial.print(F(" Lon:"));
-            Serial.print(sensorData.latLon.longitude, 12);
+        // Quaternion
+        if (sensorData.hasQuaternion) {
+            Serial.print(F(" Q:"));
+            Serial.print(sensorData.quaternion.q0, 3);
+            Serial.print(F(","));
+            Serial.print(sensorData.quaternion.q1, 3);
+            Serial.print(F(","));
+            Serial.print(sensorData.quaternion.q2, 3);
+            Serial.print(F(","));
+            Serial.print(sensorData.quaternion.q3, 3);
         }
         
-        // Print altitude if available
+        // Acceleration
+        if (sensorData.hasAcceleration) {
+            Serial.print(F(" Acc:"));
+            Serial.print(sensorData.acceleration.accX, 2);
+            Serial.print(F(","));
+            Serial.print(sensorData.acceleration.accY, 2);
+            Serial.print(F(","));
+            Serial.print(sensorData.acceleration.accZ, 2);
+        }
+        
+        // Rate of turn (gyro)
+        if (sensorData.hasRateOfTurn) {
+            Serial.print(F(" Gyr:"));
+            Serial.print(sensorData.rateOfTurn.gyrX, 2);
+            Serial.print(F(","));
+            Serial.print(sensorData.rateOfTurn.gyrY, 2);
+            Serial.print(F(","));
+            Serial.print(sensorData.rateOfTurn.gyrZ, 2);
+        }
+        
+        // Magnetic field
+        if (sensorData.hasMagneticField) {
+            Serial.print(F(" Mag:"));
+            Serial.print(sensorData.magneticField.magX, 2);
+            Serial.print(F(","));
+            Serial.print(sensorData.magneticField.magY, 2);
+            Serial.print(F(","));
+            Serial.print(sensorData.magneticField.magZ, 2);
+        }
+        
+        // GPS position
+        if (sensorData.hasLatLon) {
+            Serial.print(F(" Lat:"));
+            Serial.print(sensorData.latLon.latitude, 7);
+            Serial.print(F(" Lon:"));
+            Serial.print(sensorData.latLon.longitude, 7);
+        }
+        
+        // Altitude
         if (sensorData.hasAltitudeEllipsoid) {
             Serial.print(F(" Alt:"));
-            Serial.print(sensorData.altitudeEllipsoid, 12);
+            Serial.print(sensorData.altitudeEllipsoid, 2);
+        }
+        
+        // Velocity
+        if (sensorData.hasVelocityXYZ) {
+            Serial.print(F(" Vel:"));
+            Serial.print(sensorData.velocityXYZ.velX, 2);
+            Serial.print(F(","));
+            Serial.print(sensorData.velocityXYZ.velY, 2);
+            Serial.print(F(","));
+            Serial.print(sensorData.velocityXYZ.velZ, 2);
+        }
+        
+        // Temperature
+        if (sensorData.hasTemperature) {
+            Serial.print(F(" Temp:"));
+            Serial.print(sensorData.temperature, 1);
+        }
+        
+        // Barometric pressure
+        if (sensorData.hasBarometricPressure) {
+            Serial.print(F(" Press:"));
+            Serial.print(sensorData.barometricPressure);
+        }
+        
+        // UTC Time
+        if (sensorData.hasUtcTime) {
+            Serial.print(F(" UTC:"));
+            Serial.print(sensorData.utcTime.year);
+            Serial.print(F("-"));
+            if (sensorData.utcTime.month < 10) Serial.print('0');
+            Serial.print(sensorData.utcTime.month);
+            Serial.print(F("-"));
+            if (sensorData.utcTime.day < 10) Serial.print('0');
+            Serial.print(sensorData.utcTime.day);
+            Serial.print(F(" "));
+            if (sensorData.utcTime.hour < 10) Serial.print('0');
+            Serial.print(sensorData.utcTime.hour);
+            Serial.print(F(":"));
+            if (sensorData.utcTime.minute < 10) Serial.print('0');
+            Serial.print(sensorData.utcTime.minute);
+            Serial.print(F(":"));
+            if (sensorData.utcTime.second < 10) Serial.print('0');
+            Serial.print(sensorData.utcTime.second);
         }
         
         Serial.println();
