@@ -204,7 +204,7 @@ void loop() {
 ## Serial Output
 
 ```
-MTi-7 Initialized
+MTi Initialized
 Software Reset
 Got ResetAck
 Got Wakeup

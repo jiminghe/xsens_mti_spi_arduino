@@ -21,7 +21,7 @@ void MTi::begin() {
     SPI.beginTransaction(SPISettings(1000000, MSBFIRST, SPI_MODE3));
     
     Serial.begin(115200);
-    Serial.println(F("MTi-7 Initialized"));
+    Serial.println(F("MTi Initialized"));
 }
 
 void MTi::hardwareReset() {
