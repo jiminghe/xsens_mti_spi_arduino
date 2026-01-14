@@ -1,0 +1,57 @@
+#ifndef MTI_H
+#define MTI_H
+
+#include <Arduino.h>
+#include "Xbus.h"
+
+enum MTiState {
+    STATE_IDLE,
+    STATE_WAIT_WAKEUP,
+    STATE_WAIT_CONFIG_ACK,
+    STATE_WAIT_DEVICE_ID,
+    STATE_WAIT_FIRMWARE,
+    STATE_WAIT_OUTPUT_CONFIG,
+    STATE_WAIT_MEASUREMENT_ACK,
+    STATE_MEASURING
+};
+
+class MTi {
+public:
+    MTi(uint8_t csPin, uint8_t drdyPin, uint8_t resetPin);
+    
+    void begin();
+    void hardwareReset();
+    
+    // State machine
+    void update();
+    MTiState getState() { return state; }
+    
+    // Message sending
+    void requestDeviceId();
+    void requestFirmwareVersion();
+    void gotoConfig();
+    void gotoMeasurement();
+    void configureOutput();
+    
+    // Data reading
+    bool dataReady();
+    void readMessages();
+    void printData();
+    
+private:
+    uint8_t csPin, drdyPin, resetPin;
+    MTiState state;
+    
+    uint8_t txBuffer[32];
+    uint8_t rxBuffer[64];
+    
+    uint32_t deviceId;
+    uint8_t fwMajor, fwMinor, fwPatch;
+    float roll, pitch, yaw;
+    bool newData;
+    
+    void sendXbusMessage(uint8_t mid, uint16_t payloadLen = 0);
+    void handleMessage(const uint8_t* msg);
+};
+
+#endif
