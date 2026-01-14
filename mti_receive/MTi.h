@@ -28,6 +28,7 @@ public:
     // State machine
     void update();
     MTiState getState() { return state; }
+    void setState(MTiState newState) { state = newState; }  // Added setter
     
     // Message sending
     void requestProductCode();
