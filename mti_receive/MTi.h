@@ -53,7 +53,9 @@ private:
     uint32_t deviceId;
     uint8_t fwMajor, fwMinor, fwPatch;
     char productCode[32];
-    float roll, pitch, yaw;
+    
+    // Sensor data
+    SensorData sensorData;
     bool newData;
     
     void sendXbusMessage(uint8_t mid, uint16_t payloadLen = 0);

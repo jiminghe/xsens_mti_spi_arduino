@@ -6,7 +6,6 @@ MTi::MTi(uint8_t cs, uint8_t drdy, uint8_t rst)
       state(STATE_IDLE), newData(false) {
     deviceId = 0;
     fwMajor = fwMinor = fwPatch = 0;
-    roll = pitch = yaw = 0.0f;
     productCode[0] = '\0';
 }
 
@@ -88,12 +87,35 @@ void MTi::gotoMeasurement() {
 
 void MTi::configureOutput() {
     Serial.println(F("Configure Output"));
-    Xbus::createMessage(txBuffer, XMID_SetOutputConfig, 4);
+    
+    // Message: FA FF C0 0C 20 30 00 0A 50 42 00 0A 50 22 00 0A C3
+    // Payload length: 12 bytes (0x0C)
+    // Data items:
+    //   - Euler Angles (0x2030) at 10Hz (0x000A)
+    //   - LatLon FP1632 (0x5042) at 10Hz (0x000A)
+    //   - Altitude FP1632 (0x5022) at 10Hz (0x000A)
+    
+    Xbus::createMessage(txBuffer, XMID_SetOutputConfig, 12);
     uint8_t* payload = (uint8_t*)Xbus::getPayload(txBuffer);
-    payload[0] = 0x20; // Euler angles
+    
+    // Euler Angles (0x2030) at 10Hz (0x000A)
+    payload[0] = 0x20;
     payload[1] = 0x30;
     payload[2] = 0x00; 
-    payload[3] = 0x64; // 100 Hz
+    payload[3] = 0x0A;
+    
+    // LatLon FP1632 (0x5042) at 10Hz (0x000A)
+    payload[4] = 0x50;
+    payload[5] = 0x42;
+    payload[6] = 0x00;
+    payload[7] = 0x0A;
+    
+    // Altitude FP1632 (0x5022) at 10Hz (0x000A)
+    payload[8] = 0x50;
+    payload[9] = 0x22;
+    payload[10] = 0x00;
+    payload[11] = 0x0A;
+    
     Xbus::insertChecksum(txBuffer);
     
     uint8_t spiBuffer[32];
@@ -243,7 +265,7 @@ void MTi::handleMessage(const uint8_t* msg) {
             break;
             
         case XMID_MtData2:
-            if (Xbus::parseMTData2Euler(msg, roll, pitch, yaw)) {
+            if (Xbus::parseMTData2(msg, sensorData)) {
                 newData = true;
             }
             break;
@@ -258,12 +280,33 @@ void MTi::update() {
 
 void MTi::printData() {
     if (newData && state == STATE_MEASURING) {
+        // Print format: R:-165.61 P:64.23 Y:-166.95 Lat: 31.1234567 Lon: 121.1234567 Alt: 10.1234567
+        
+        // Print Euler angles if available
+        if (sensorData.hasEulerAngles) {
         Serial.print(F("R:"));
-        Serial.print(roll, 2);
+            Serial.print(sensorData.eulerAngles.roll, 2);
         Serial.print(F(" P:"));
-        Serial.print(pitch, 2);
+            Serial.print(sensorData.eulerAngles.pitch, 2);
         Serial.print(F(" Y:"));
-        Serial.println(yaw, 2);
+            Serial.print(sensorData.eulerAngles.yaw, 2);
+        }
+        
+        // Print GPS position if available
+        if (sensorData.hasLatLon) {
+            Serial.print(F(" Lat:"));
+            Serial.print(sensorData.latLon.latitude, 12);
+            Serial.print(F(" Lon:"));
+            Serial.print(sensorData.latLon.longitude, 12);
+        }
+        
+        // Print altitude if available
+        if (sensorData.hasAltitudeEllipsoid) {
+            Serial.print(F(" Alt:"));
+            Serial.print(sensorData.altitudeEllipsoid, 12);
+        }
+        
+        Serial.println();
         newData = false;
     }
 }

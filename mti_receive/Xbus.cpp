@@ -122,6 +122,26 @@ void Xbus::readPipe(uint8_t* buffer, uint16_t size, uint8_t pipe,
     spiTransfer(pipe, buffer, size, true, csPin);
 }
 
+// Data reading helper functions
+uint8_t Xbus::readUint8(const uint8_t* data, uint16_t& idx) {
+    return data[idx++];
+}
+
+uint16_t Xbus::readUint16(const uint8_t* data, uint16_t& idx) {
+    uint16_t value = (data[idx] << 8) | data[idx + 1];
+    idx += 2;
+    return value;
+}
+
+uint32_t Xbus::readUint32(const uint8_t* data, uint16_t& idx) {
+    uint32_t value = ((uint32_t)data[idx] << 24) |
+                     ((uint32_t)data[idx + 1] << 16) |
+                     ((uint32_t)data[idx + 2] << 8) |
+                     data[idx + 3];
+    idx += 4;
+    return value;
+}
+
 float Xbus::readFloat(const uint8_t* data, uint16_t& idx) {
     union {
         uint32_t i;
@@ -136,22 +156,216 @@ float Xbus::readFloat(const uint8_t* data, uint16_t& idx) {
     return u.f;
 }
 
-bool Xbus::parseMTData2Euler(const uint8_t* msg, float& roll, 
-                            float& pitch, float& yaw) {
-    if (getMessageId(msg) != XMID_MtData2) return false;
+//Note: in Arduino UNO, double is the same as float (32-bit), but Arduino Due supports 64-bit double
+double Xbus::readFp1632(const uint8_t* data, uint16_t& idx) {
+    // FP16.32 format: 32-bit fractional part followed by 16-bit integer part
+    uint32_t fractionalPart = readUint32(data, idx);
+    uint16_t integerPartUnsigned = readUint16(data, idx);
+    int16_t integerPart = static_cast<int16_t>(integerPartUnsigned);
     
-    const uint8_t* payload = getPayload(msg);
-    uint16_t dataId = (payload[0] << 8) | payload[1];
-    uint8_t dataSize = payload[2];
+    // Combine into 48-bit signed value and convert to double
+    int64_t fixedPointValue = (static_cast<int64_t>(integerPart) << 32) | 
+                              (static_cast<int64_t>(fractionalPart) & 0xFFFFFFFF);
     
-    if (dataId == 0x2030 && dataSize == 12) {
-        uint16_t idx = 3;
-        roll = readFloat(payload, idx);
-        pitch = readFloat(payload, idx);
-        yaw = readFloat(payload, idx);
-        return true;
+    // Convert from fixed point to double: divide by 2^32
+    double result = static_cast<double>(fixedPointValue) / 4294967296.0;
+    
+    return result;
+}
+
+// Comprehensive MTData2 parser
+bool Xbus::parseMTData2(const uint8_t* msg, SensorData& sensorData) {
+    if (!checkPreamble(msg)) {
+        return false;
     }
-    return false;
+    
+    if (getMessageId(msg) != XMID_MtData2) {
+        return false;
+    }
+        
+    // Reset sensor data
+    sensorData = SensorData();
+    
+    uint16_t payloadLength = getPayloadLength(msg);
+    const uint8_t* payload = getPayload(msg);
+    
+    uint16_t index = 0;
+    
+    // Parse all data items in the payload
+    while (index < payloadLength) {
+        if (index + 3 > payloadLength) {
+            break; // Not enough bytes for XDI and size
+        }
+        
+        uint16_t xdi = readUint16(payload, index);
+        uint8_t size = readUint8(payload, index);
+        
+        if (index + size > payloadLength) {
+            #ifdef DEBUG
+            Serial.println(F("  ERROR: Not enough bytes for data"));
+            #endif
+            break; // Not enough bytes for the data
+        }
+        
+        switch (xdi) {
+            case XDI::PACKET_COUNTER:
+                if (size == 2) {
+                    sensorData.packetCounter = readUint16(payload, index);
+                    sensorData.hasPacketCounter = true;
+                } else {
+                    index += size;
+                }
+                break;
+                
+            case XDI::SAMPLE_TIME_FINE:
+                if (size == 4) {
+                    sensorData.sampleTimeFine = readUint32(payload, index);
+                    sensorData.hasSampleTimeFine = true;
+                } else {
+                    index += size;
+                }
+                break;
+                
+            case XDI::STATUS_WORD:
+                if (size == 4) {
+                    sensorData.statusWord = readUint32(payload, index);
+                    sensorData.hasStatusWord = true;
+                } else {
+                    index += size;
+                }
+                break;
+                
+            case XDI::EULER_ANGLES:
+                if (size == 12) {
+                    sensorData.eulerAngles.roll = readFloat(payload, index);
+                    sensorData.eulerAngles.pitch = readFloat(payload, index);
+                    sensorData.eulerAngles.yaw = readFloat(payload, index);
+                    sensorData.hasEulerAngles = true;
+                } else {
+                    index += size;
+                }
+                break;
+                
+            case XDI::QUATERNION:
+                if (size == 16) {
+                    sensorData.quaternion.q0 = readFloat(payload, index);
+                    sensorData.quaternion.q1 = readFloat(payload, index);
+                    sensorData.quaternion.q2 = readFloat(payload, index);
+                    sensorData.quaternion.q3 = readFloat(payload, index);
+                    sensorData.hasQuaternion = true;
+                } else {
+                    index += size;
+                }
+                break;
+                
+            case XDI::ACCELERATION:
+                if (size == 12) {
+                    sensorData.acceleration.accX = readFloat(payload, index);
+                    sensorData.acceleration.accY = readFloat(payload, index);
+                    sensorData.acceleration.accZ = readFloat(payload, index);
+                    sensorData.hasAcceleration = true;
+                } else {
+                    index += size;
+                }
+                break;
+                
+            case XDI::RATE_OF_TURN:
+                if (size == 12) {
+                    sensorData.rateOfTurn.gyrX = readFloat(payload, index);
+                    sensorData.rateOfTurn.gyrY = readFloat(payload, index);
+                    sensorData.rateOfTurn.gyrZ = readFloat(payload, index);
+                    sensorData.hasRateOfTurn = true;
+                } else {
+                    index += size;
+                }
+                break;
+                
+            case XDI::MAGNETIC_FIELD:
+                if (size == 12) {
+                    sensorData.magneticField.magX = readFloat(payload, index);
+                    sensorData.magneticField.magY = readFloat(payload, index);
+                    sensorData.magneticField.magZ = readFloat(payload, index);
+                    sensorData.hasMagneticField = true;
+                } else {
+                    index += size;
+                }
+                break;
+                
+            case XDI::LAT_LON:
+                if (size == 12) {
+                    sensorData.latLon.latitude = readFp1632(payload, index);
+                    sensorData.latLon.longitude = readFp1632(payload, index);
+                    sensorData.hasLatLon = true;
+                } else {
+                    index += size;
+                }
+                break;
+                
+            case XDI::ALTITUDE_ELLIPSOID:
+                if (size == 6) {
+                    sensorData.altitudeEllipsoid = readFp1632(payload, index);
+                    sensorData.hasAltitudeEllipsoid = true;
+                } else {
+                    index += size;
+                }
+                break;
+                
+            case XDI::VELOCITY_XYZ:
+                if (size == 18) {
+                    sensorData.velocityXYZ.velX = readFp1632(payload, index);
+                    sensorData.velocityXYZ.velY = readFp1632(payload, index);
+                    sensorData.velocityXYZ.velZ = readFp1632(payload, index);
+                    sensorData.hasVelocityXYZ = true;
+                } else {
+                    index += size;
+                }
+                break;
+                
+            case XDI::UTC_TIME:
+                if (size == 12) {
+                    sensorData.utcTime.nanoseconds = readUint32(payload, index);
+                    sensorData.utcTime.year = readUint16(payload, index);
+                    sensorData.utcTime.month = readUint8(payload, index);
+                    sensorData.utcTime.day = readUint8(payload, index);
+                    sensorData.utcTime.hour = readUint8(payload, index);
+                    sensorData.utcTime.minute = readUint8(payload, index);
+                    sensorData.utcTime.second = readUint8(payload, index);
+                    sensorData.utcTime.flags = readUint8(payload, index);
+                    sensorData.hasUtcTime = true;
+                } else {
+                    index += size;
+                }
+                break;
+                
+            case XDI::TEMPERATURE:
+                if (size == 4) {
+                    sensorData.temperature = readFloat(payload, index);
+                    sensorData.hasTemperature = true;
+                } else {
+                    index += size;
+                }
+                break;
+                
+            case XDI::BAROMETRIC_PRESSURE:
+                if (size == 4) {
+                    sensorData.barometricPressure = readUint32(payload, index);
+                    sensorData.hasBarometricPressure = true;
+                } else {
+                    index += size;
+                }
+                break;
+                
+            default:
+                // Unknown XDI, skip it
+                #ifdef DEBUG
+                Serial.println(F("  Unknown XDI, skipping"));
+                #endif
+                index += size;
+                break;
+        }
+    }
+    
+    return true;
 }
 
 bool Xbus::parseProductCode(const uint8_t* msg, char* productCode, uint8_t maxLen) {

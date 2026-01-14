@@ -263,8 +263,8 @@ To output other data types (e.g., acceleration, angular velocity), modify `MTi::
 
 ## Memory Usage
 
-- **Flash Memory:** 6.6 KB
-- **SRAM:** 354 bytes
+- **Flash Memory:** 8.6 KB
+- **SRAM:** 474 bytes
 - Leaves plenty of room on Arduino UNO (32KB Flash, 2KB SRAM)
 
 ## Technical Details
